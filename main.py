@@ -3,6 +3,8 @@
 # controls: arrows/WASD move, Z/Space (hold) fire, X do-not-disturb, Enter start, Q quit
 
 import math
+import os
+import sys
 
 import pyxel
 
@@ -11,13 +13,13 @@ W, H = 200, 200
 SCENE_TITLE, SCENE_PLAY, SCENE_WIN, SCENE_LOSE = range(4)
 
 PLAYER_SPEED = 2
-PLAYER_FOCUS = 5
-PLAYER_DND = 3
+PLAYER_FOCUS = 7
+PLAYER_DND = 4
 FIRE_INTERVAL = 4
 SHOT_SPEED = 5
-INVULN_FRAMES = 75
+INVULN_FRAMES = 100
 
-BOSS_HP = 360
+BOSS_HP = 280
 BOSS_Y = 30
 
 PING_TEXTS = ["hey", "ping", "?", "u there?", "+1", "hi!!", "yo"]
@@ -338,7 +340,7 @@ class Player:
             self.fire_cd = FIRE_INTERVAL
             Shot(self.x - 4, self.y - 8)
             Shot(self.x + 2, self.y - 8)
-            pyxel.play(3, 0)
+            sfx(3, 0)
 
         if btnp_any(pyxel.KEY_X, pyxel.GAMEPAD1_BUTTON_X) and self.dnd > 0:
             self.dnd -= 1
@@ -361,7 +363,7 @@ class Player:
         self.invuln = max(self.invuln, 45)
         App.instance.boss.stun = 75
         App.instance.banner("DO NOT DISTURB", 11, 50)
-        pyxel.play(3, 4)
+        sfx(3, 4)
 
     def hit(self):
         if self.invuln > 0:
@@ -376,7 +378,7 @@ class Player:
             if math.hypot(b.x - self.x, b.y - self.y) < 40:
                 b.is_alive = False
         App.instance.shake = 8
-        pyxel.play(3, 2)
+        sfx(3, 2)
 
     def draw(self):
         if self.invuln > 0 and pyxel.frame_count % 4 < 2:
@@ -440,7 +442,7 @@ class Boss:
             self.phase = p
             App.instance.toast(PHASE_LINES[p - 1])
             if p > 1:
-                pyxel.play(3, 1)
+                sfx(3, 1)
 
         speed = 1.0 + (p - 1) * 0.25
         self.x = W / 2 + math.sin(self.t * 0.02 * speed) * 62
@@ -456,24 +458,24 @@ class Boss:
         aim = self.aim(player.x, player.y)
 
         # Phase 1+: notification badge spreads
-        badge_every = [0, 42, 34, 28, 22][p]
+        badge_every = [0, 50, 42, 36, 30][p]
         if f % badge_every == 0:
             n = 3 + p
             spread = 14 + p * 4
             for i in range(n):
                 a = aim - spread + (2 * spread) * i / (n - 1)
-                Badge(self.x, self.y + 8, a, 1.5 + p * 0.15)
+                Badge(self.x, self.y + 8, a, 1.4 + p * 0.12)
 
         # Phase 1+: chat bubbles
-        chat_every = [0, 75, 62, 55, 45][p]
+        chat_every = [0, 90, 75, 65, 55][p]
         if f % chat_every == 0:
             text = SYNC_TEXTS[pyxel.rndi(0, len(SYNC_TEXTS) - 1)]
             a = math.radians(aim + pyxel.rndf(-15, 15))
-            spd = 0.9 + p * 0.1
+            spd = 0.8 + p * 0.08
             Bubble(self.x, self.y + 12, text, math.cos(a) * spd, math.sin(a) * spd, wobble=0.4)
 
         # Phase 1+: short text pings rained from random spots
-        if f % [0, 50, 45, 40, 32][p] == 25:
+        if f % [0, 60, 55, 48, 40][p] == 25:
             text = PING_TEXTS[pyxel.rndi(0, len(PING_TEXTS) - 1)]
             Bubble(pyxel.rndf(20, W - 20), -6, text, 0, 1.1 + p * 0.1, style="ping")
 
@@ -494,17 +496,17 @@ class Boss:
                 life=330,
                 grow_to=BIG_CHAT_FULL,
             )
-            pyxel.play(3, 1)
+            sfx(3, 1)
 
         # Phase 4: rage follow-ups, fast and aimed
-        if p >= 4 and f % 38 == 0:
+        if p >= 4 and f % 50 == 0:
             text = RAGE_TEXTS[pyxel.rndi(0, len(RAGE_TEXTS) - 1)]
             a = math.radians(aim)
             Bubble(self.x, self.y + 12, text, math.cos(a) * 2.1, math.sin(a) * 2.1, style="rage")
 
     def invite_wall(self):
         seg_w = 48
-        gap_w = 40
+        gap_w = 52
         gap_x = pyxel.rndi(10, W - gap_w - 10)
         x = -4
         while x < W:
@@ -522,7 +524,7 @@ class Boss:
         self.flash = 3
         App.stats["loc"] += 10
         if pyxel.frame_count % 3 == 0:
-            pyxel.play(2, 3)
+            sfx(2, 3)
 
     def draw(self):
         if self.flash > 0:
@@ -542,6 +544,11 @@ def btnp_any(*keys):
     return any(pyxel.btnp(k) for k in keys)
 
 
+def sfx(ch, snd):
+    if App.instance and App.instance.audio_ok:
+        pyxel.play(ch, snd)
+
+
 # ---------------------------------------------------------------------------
 # App
 # ---------------------------------------------------------------------------
@@ -553,9 +560,20 @@ class App:
 
     def __init__(self):
         App.instance = self
+        # Suppress Pyxel's C-level audio warning on stdout (fd 1)
+        _real_fd1 = os.dup(1)
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, 1)
         pyxel.init(W, H, title="Quick Sync?", fps=60)
+        os.dup2(_real_fd1, 1)
+        os.close(devnull)
+        os.close(_real_fd1)
         self.init_image()
-        self.init_sound()
+        self.audio_ok = True
+        try:
+            self.init_sound()
+        except Exception:
+            self.audio_ok = False
         self.scene = SCENE_TITLE
         self.reset()
         self.play_music(0)
@@ -653,6 +671,8 @@ class App:
         }
 
     def play_music(self, key):
+        if not self.audio_ok:
+            return
         for ch, mml in enumerate(self.bgm[key][:3]):
             pyxel.play(ch, mml, loop=True)
 
@@ -699,7 +719,7 @@ class App:
                 e.update()
 
         # Coffee break every ~12 seconds
-        if pyxel.frame_count % 720 == 360:
+        if pyxel.frame_count % 600 == 300:
             Coffee(pyxel.rndi(20, W - 28))
 
         # Shots vs boss
@@ -729,7 +749,7 @@ class App:
                 else:
                     App.stats["loc"] += 500
                     FloatText(c.x + 4, c.y, "+500 LOC", 10)
-                pyxel.play(3, 5)
+                sfx(3, 5)
 
         for group in (bullets, shots, effects, pickups):
             cleanup(group)
@@ -757,9 +777,9 @@ class App:
             cleanup(bullets)
             for _ in range(8):
                 Spark(self.boss.x + pyxel.rndf(-14, 14), self.boss.y + pyxel.rndf(-14, 14), 10)
-            pyxel.play(3, 6)
+            sfx(3, 6)
         else:
-            pyxel.play(3, 7)
+            sfx(3, 7)
 
     # --- draw --------------------------------------------------------------
 
@@ -870,7 +890,7 @@ class App:
         for keys, desc in [
             ("ARROWS/WASD", "move  (SHIFT: careful)"),
             ("Z / SPACE", "ship code (hold)"),
-            ("X", "do not disturb (x3)"),
+            ("X", "do not disturb (x4)"),
         ]:
             pyxel.text(30, y, keys, 10)
             pyxel.text(82, y, desc, 7)
