@@ -10,7 +10,9 @@ import pyxel
 
 W, H = 200, 200
 
-SCENE_TITLE, SCENE_PLAY, SCENE_WIN, SCENE_LOSE = range(4)
+SCENE_TITLE, SCENE_PLAY, SCENE_WIN, SCENE_LOSE, SCENE_L2_INTRO = range(5)
+
+LEVEL_NAMES = ["Open Floor", "The Kitchen"]
 
 PLAYER_SPEED = 2
 PLAYER_FOCUS = 7
@@ -20,6 +22,7 @@ SHOT_SPEED = 5
 INVULN_FRAMES = 100
 
 BOSS_HP = 280
+PM_HP = 160
 BOSS_Y = 30
 
 PING_TEXTS = ["hey", "ping", "?", "u there?", "+1", "hi!!", "yo"]
@@ -37,6 +40,23 @@ INVITE_TEXTS = ["Quick Chat", "Sync", "Touch Base", "Alignment", "1:1", "Standup
 BIG_CHAT_SHORT = "Can we chat?"
 BIG_CHAT_FULL = "Can we chat? it won't take long"
 RAGE_TEXTS = ["per my last message", "just bumping this", "URGENT", "??", "following up"]
+PM_STATUS_TEXTS = [
+    "where are we?",
+    "ETA?",
+    "blockers?",
+    "status update",
+    "what's the timeline",
+    "is it deployed?",
+    "can you hop on?",
+]
+PM_PROTECT_LINES = ["I've got this", "let me handle it"]
+MGR_YELL_AT_PM = [
+    "who asked you?",
+    "pm, sit down",
+    "not now karen",
+    "back to jira",
+    "i see no update",
+]
 PHASE_LINES = [
     "hey! got a sec?",
     "I'll just throw something on your cal",
@@ -51,6 +71,8 @@ LOSE_LINE = "It did, in fact, take long."
 SPR_MANAGER = (0, 0)
 SPR_DEV = (16, 0)
 SPR_COFFEE = (32, 0)
+SPR_PM = (48, 0)
+SPR_COFFEE_MACHINE = (64, 0)
 
 bullets = []  # interruptions (enemy projectiles)
 shots = []  # player projectiles
@@ -444,6 +466,7 @@ class Boss:
             if p > 1:
                 sfx(3, 1)
 
+
         speed = 1.0 + (p - 1) * 0.25
         self.x = W / 2 + math.sin(self.t * 0.02 * speed) * 62
         self.y = BOSS_Y + math.sin(self.t * 0.05) * 5
@@ -536,6 +559,95 @@ class Boss:
             shadow_text(self.x - 14, self.y - 22, "...hello?", 13)
 
 
+
+
+class ProductManager:
+    """Wave 2 boss. Blocks shots for the manager, yells status updates."""
+
+    def __init__(self):
+        self.x, self.y = W - 40, BOSS_Y + 10
+        self.hp = PM_HP
+        self.max_hp = PM_HP
+        self.t = 0
+        self.flash = 0
+        self.active = False
+        self.protecting = False
+
+    def box(self):
+        return Box(self.x - 9, self.y - 9, 18, 18)
+
+    def aim(self, tx, ty):
+        return math.degrees(math.atan2(ty - self.y, tx - self.x))
+
+    def activate(self):
+        self.active = True
+        App.instance.banner("PRODUCT MANAGER JOINED", 9, 60)
+        App.instance.toast("let me add some context...")
+        sfx(3, 1)
+
+    def update(self, player, boss):
+        if not self.active:
+            return
+        self.t += 1
+        if self.flash > 0:
+            self.flash -= 1
+
+        mgr = boss
+        dist_to_mgr = abs(self.x - mgr.x)
+        if dist_to_mgr < 50 and pyxel.frame_count % 90 == 0:
+            self.protecting = True
+        elif self.protecting and dist_to_mgr > 80:
+            self.protecting = False
+
+        if self.protecting:
+            target_x = mgr.x + (30 if self.x > mgr.x else -30)
+            target_y = BOSS_Y + 8
+            self.x += (target_x - self.x) * 0.04
+            self.y += (target_y - self.y) * 0.04
+        else:
+            base_x = W / 2 + (60 if mgr.x < W / 2 else -60)
+            self.x = pyxel.clamp(
+                base_x + math.sin(self.t * 0.03) * 35, 14, W - 14
+            )
+            self.y = BOSS_Y + 10 + math.sin(self.t * 0.06) * 6
+
+        if self.t < 30:
+            return
+
+        f = self.t
+        aim_angle = self.aim(player.x, player.y)
+
+        # Status update bubbles
+        if f % 85 == 0:
+            text = PM_STATUS_TEXTS[pyxel.rndi(0, len(PM_STATUS_TEXTS) - 1)]
+            a = math.radians(aim_angle + pyxel.rndf(-20, 20))
+            spd = 0.9
+            Bubble(self.x, self.y + 12, text, math.cos(a) * spd, math.sin(a) * spd, style="ping")
+
+        # Timeline badge spreads
+        if f % 140 == 70:
+            for i in range(3):
+                a = aim_angle - 12 + i * 12
+                Badge(self.x, self.y + 8, a, 1.2)
+
+    def hit(self):
+        self.hp -= 2
+        self.flash = 3
+        App.stats["loc"] += 10
+        if pyxel.rndi(0, 5) == 0:
+            line = MGR_YELL_AT_PM[pyxel.rndi(0, len(MGR_YELL_AT_PM) - 1)]
+            App.instance.toast(line)
+
+    def draw(self):
+        if not self.active or self.hp <= 0:
+            return
+        if self.flash > 0:
+            for c in range(16):
+                pyxel.pal(c, 7)
+        pyxel.blt(self.x - 12, self.y - 12, 0, *SPR_PM, 16, 16, 0, scale=1.5)
+        pyxel.pal()
+
+
 def btn_any(*keys):
     return any(pyxel.btn(k) for k in keys)
 
@@ -549,14 +661,10 @@ def sfx(ch, snd):
         pyxel.play(ch, snd)
 
 
-# ---------------------------------------------------------------------------
-# App
-# ---------------------------------------------------------------------------
-
-
 class App:
     instance = None
     stats = {}
+    level = 1
 
     def __init__(self):
         App.instance = self
@@ -579,7 +687,8 @@ class App:
         self.play_music(0)
         pyxel.run(self.update, self.draw)
 
-    def reset(self):
+    def reset(self, level=1):
+        App.level = level
         bullets.clear()
         shots.clear()
         effects.clear()
@@ -587,12 +696,16 @@ class App:
         App.stats = {"loc": 0, "meetings": 0, "dodged": 0, "declined": 0, "frames": 0}
         self.player = Player()
         self.boss = Boss()
+        self.pm = ProductManager()
+        if level >= 2:
+            self.pm.activate()
         self.shake = 0
         self.toast_text = ""
         self.toast_timer = 0
         self.banner_text = ""
         self.banner_col = 7
         self.banner_timer = 0
+        self._pm_died = False
         self.end_timer = 0
 
     def init_image(self):
@@ -654,6 +767,28 @@ class App:
                 "00000000",
             ],
         )
+        # Product Manager: blazer, green scarf, clipboard on right side
+        img.set(
+            *SPR_PM,
+            [
+                "0000004444000000",
+                "0000444444440000",
+                "000444ffff444000",
+                "0004ffffffff4000",
+                "000ff11ff11ff000",
+                "000ffffffffff0f0",
+                "000ffff88ffff0fd",
+                "0000ffffffff00fd",
+                "00000ffffff000fd",
+                "00099928829990fd",
+                "00999998899999fd",
+                "0f999998899999fd",
+                "0f99999889999dfd",
+                "0f99999229999df0",
+                "0005555555555000",
+                "0005550000555000"
+            ],
+        )
 
     def init_sound(self):
         s = pyxel.sounds
@@ -693,7 +828,13 @@ class App:
 
         if self.scene == SCENE_TITLE:
             if btnp_any(pyxel.KEY_RETURN, pyxel.GAMEPAD1_BUTTON_START):
-                self.reset()
+                self.reset(level=1)
+                self.scene = SCENE_PLAY
+                self.play_music(1)
+        elif self.scene == SCENE_L2_INTRO:
+            self.end_timer += 1
+            if self.end_timer > 90 and btnp_any(pyxel.KEY_RETURN, pyxel.GAMEPAD1_BUTTON_START):
+                self.reset(level=2)
                 self.scene = SCENE_PLAY
                 self.play_music(1)
         elif self.scene == SCENE_PLAY:
@@ -705,14 +846,21 @@ class App:
                     e.update()
                 cleanup(group)
             if self.end_timer > 60 and btnp_any(pyxel.KEY_RETURN, pyxel.GAMEPAD1_BUTTON_START):
-                self.scene = SCENE_TITLE
-                self.play_music(0)
+                # Level 1 win -> go to level 2 intro; otherwise back to title
+                if self.scene == SCENE_WIN and App.level == 1:
+                    self.scene = SCENE_L2_INTRO
+                    self.end_timer = 0
+                    pyxel.stop()
+                else:
+                    self.scene = SCENE_TITLE
+                    self.play_music(0)
 
     def update_play(self):
         App.stats["frames"] += 1
         player, boss = self.player, self.boss
         player.update()
         boss.update(player)
+        self.pm.update(player, boss)
 
         for group in (bullets, shots, effects, pickups):
             for e in group:
@@ -722,14 +870,20 @@ class App:
         if pyxel.frame_count % 600 == 300:
             Coffee(pyxel.rndi(20, W - 28))
 
-        # Shots vs boss
+        # Shots vs PM (blocks for manager when protecting) then boss
         bbox = boss.box()
+        pm_bbox = self.pm.box() if self.pm.active else None
         for s in shots:
-            if overlaps(s, bbox):
+            hit_boss = overlaps(s, bbox)
+            hit_pm = pm_bbox and overlaps(s, pm_bbox)
+            if hit_boss or hit_pm:
                 s.is_alive = False
-                boss.hit()
-                if pyxel.rndi(0, 3) == 0:
-                    Spark(s.x, s.y)
+                Spark(s.x, s.y)
+                # PM absorbs shot when protecting
+                if hit_pm and self.pm.protecting and not hit_boss:
+                    self.pm.hit()
+                elif hit_boss:
+                    boss.hit()
 
         # Interruptions vs player
         hb = player.hitbox()
@@ -761,6 +915,11 @@ class App:
         if self.shake > 0:
             self.shake -= 1
 
+        # PM dies independently; game ends when manager is done
+        if self.pm.active and self.pm.hp <= 0 and not getattr(self, '_pm_died', False):
+            self._pm_died = True
+            App.instance.banner("PM REMOVED FROM STAKEHOLDERS", 11, 50)
+            FloatText(self.pm.x, self.pm.y - 12, "removed from cal invite", 9)
         if boss.hp <= 0:
             self.finish(SCENE_WIN)
         elif player.focus <= 0:
@@ -768,6 +927,7 @@ class App:
 
     def finish(self, scene):
         self.scene = scene
+        self._pm_died = False
         self.end_timer = 0
         self.shake = 0
         pyxel.stop()
@@ -794,7 +954,14 @@ class App:
             self.draw_title()
             return
 
+        if self.scene == SCENE_L2_INTRO:
+            pyxel.camera()
+            self.draw_l2_intro()
+            return
+
         self.boss.draw()
+        if self.pm.active and self.pm.hp > 0:
+            self.pm.draw()
         for group in (pickups, shots, bullets, effects):
             for e in group:
                 e.draw()
@@ -804,24 +971,78 @@ class App:
         self.draw_hud()
 
         if self.scene == SCENE_WIN:
-            self.draw_end("FEATURE SHIPPED!", 11, WIN_LINE)
+            if App.level == 1:
+                self.draw_end("SPRINT COMPLETE", 10, "ok let's take this offline")
+            else:
+                self.draw_end("FEATURE SHIPPED!", 11, WIN_LINE)
         elif self.scene == SCENE_LOSE:
             self.draw_end("PULLED INTO A MEETING", 8, LOSE_LINE)
 
     def draw_office(self):
-        # Scrolling carpet tiles + cubicle dividers
         off = (pyxel.frame_count // 2) % 20
-        for y in range(-20, H, 20):
-            for x in range(0, W, 20):
-                if ((x // 20) + ((y + off) // 20)) % 2 == 0:
-                    pyxel.rect(x, y + off, 20, 20, 5 if self.scene != SCENE_TITLE else 1)
-        for y in range(-40, H, 40):
-            yy = y + (pyxel.frame_count // 2) % 40
-            pyxel.rect(0, yy, 6, 3, 13)
-            pyxel.rect(W - 6, yy, 6, 3, 13)
-        pyxel.dither(0.5)
-        pyxel.rect(0, 0, W, H, 1)
-        pyxel.dither(1.0)
+        is_kitchen = App.level >= 2 and self.scene != SCENE_TITLE
+
+        if is_kitchen:
+            # Level 2: The Kitchen — warm wood tones, coffee machine backdrop
+            for y in range(-20, H, 16):
+                for x in range(0, W, 32):
+                    shade = 4 if ((x // 32) + (y // 16)) % 3 == 0 else 5
+                    pyxel.rect(x, y + off, 32, 16, shade)
+            # Counter/bar along the top behind bosses
+            pyxel.rect(0, 42, W, 6, 7)   # countertop (light gray)
+            pyxel.rect(0, 48, W, 3, 5)   # counter edge shadow
+            # Coffee machine on the back wall (left side)
+            mx = 12
+            my = 20
+            pyxel.rect(mx, my, 16, 22, 0)       # body (dark)
+            pyxel.rect(mx + 1, my + 1, 14, 8, 5)  # display panel
+            pyxel.text(mx + 2, my + 3, "BREW", 7)
+            pyxel.rect(mx + 3, my + 10, 4, 6, 6)   # left spout housing
+            pyxel.rect(mx + 9, my + 10, 4, 6, 6)   # right spout housing
+            pyxel.pset(mx + 5, my + 12, 7)          # drip indicator
+            pyxel.pset(mx + 5, my + 13, 8 if (pyxel.frame_count // 8) % 2 == 0 else 7)
+            pyxel.rect(mx + 4, my + 16, 8, 3, 13)   # cup tray
+            # Steam wisps from machine
+            steam_x = mx + 5
+            for i in range(3):
+                sy = my - 2 - i * 3 - (pyxel.frame_count // 4 + i * 7) % 6
+                sx = steam_x + int(math.sin(pyxel.frame_count * 0.08 + i) * 2)
+                pyxel.pset(sx, sy, 7 if i < 2 else 13)
+            # Mugs on the counter (right side)
+            for mug_i in range(4):
+                mug_x = W - 60 + mug_i * 14
+                mug_y = 44
+                pyxel.rect(mug_x, mug_y, 5, 6, [7, 8, 9, 10][mug_i])  # colored mugs
+                pyxel.pset(mug_x + 5, mug_y + 2, [7, 8, 9, 10][mug_i])  # handle
+            # Fridge on the right wall
+            fx = W - 24
+            pyxel.rect(fx, my, 18, 30, 7)       # white fridge body
+            pyxel.line(fx + 9, my, fx + 9, my + 30, 6)  # door split
+            pyxel.rect(fx + 2, my + 5, 4, 2, 10)  # magnet
+            pyxel.rect(fx + 12, my + 8, 3, 3, 9)   # magnet
+            pyxel.text(fx + 1, my + 14, "PIZZA", 6)  # pizza box note on fridge
+            # Cubicle dividers (subtle)
+            for y2 in range(-40, H, 50):
+                yy = y2 + off
+                pyxel.rect(0, yy, 4, 2, 13)
+                pyxel.rect(W - 4, yy, 4, 2, 13)
+            # Warm overlay tint
+            pyxel.dither(0.75)
+            pyxel.rect(0, 0, W, H, 6)   # slight warm wash (color 6 = brown-ish)
+            pyxel.dither(1.0)
+        else:
+            # Level 1: Open Floor — standard office carpet + cubicles
+            for y in range(-20, H, 20):
+                for x in range(0, W, 20):
+                    if ((x // 20) + ((y + off) // 20)) % 2 == 0:
+                        pyxel.rect(x, y + off, 20, 20, 5 if self.scene != SCENE_TITLE else 1)
+            for y in range(-40, H, 40):
+                yy = y + (pyxel.frame_count // 2) % 40
+                pyxel.rect(0, yy, 6, 3, 13)
+                pyxel.rect(W - 6, yy, 6, 3, 13)
+            pyxel.dither(0.5)
+            pyxel.rect(0, 0, W, H, 1)
+            pyxel.dither(1.0)
 
     def draw_hud(self):
         boss, player = self.boss, self.player
@@ -834,16 +1055,27 @@ class App:
         fill = max(0, int((bar_w - 2) * boss.hp / BOSS_HP))
         pyxel.rect(bar_x + 1, 3, fill, 5, 8 if boss.phase >= 4 else 14)
 
+        # PM bar (below boss bar when active and alive)
+        if self.pm.active and self.pm.hp > 0:
+            pm_bar_y = 12
+            pyxel.rect(0, pm_bar_y, W, 9, 0)
+            pyxel.text(3, pm_bar_y + 1, "PM SYNC", 9)
+            pm_bx, pm_bw = 48, W - 52
+            pyxel.rectb(pm_bx, pm_bar_y, pm_bw, 7, 9)
+            pm_fill = max(0, int((pm_bw - 2) * self.pm.hp / PM_HP))
+            pyxel.rect(pm_bx + 1, pm_bar_y + 1, pm_fill, 5, 9)
+
         # Slack-style toast from the manager
         if self.toast_timer > 0 and self.scene == SCENE_PLAY:
             msg = self.toast_text
+            toast_y = 22 if (self.pm.active and self.pm.hp > 0) else 14
             tw = max(text_w(msg), 48) + 20
             tx = (W - tw) // 2
-            pyxel.rect(tx, 14, tw, 17, 7)
-            pyxel.rectb(tx, 14, tw, 17, 13)
-            pyxel.blt(tx + 2, 15, 0, *SPR_MANAGER, 16, 16, 0, scale=0.9)
-            pyxel.text(tx + 18, 16, "Your Manager", 2)
-            pyxel.text(tx + 18, 23, msg, 0)
+            pyxel.rect(tx, toast_y, tw, 17, 7)
+            pyxel.rectb(tx, toast_y, tw, 17, 13)
+            pyxel.blt(tx + 2, toast_y + 1, 0, *SPR_MANAGER, 16, 16, 0, scale=0.9)
+            pyxel.text(tx + 18, toast_y + 2, "Your Manager", 2)
+            pyxel.text(tx + 18, toast_y + 9, msg, 0)
 
         # Bottom bar: focus, DND, status, LOC
         pyxel.rect(0, H - 11, W, 11, 0)
@@ -874,7 +1106,7 @@ class App:
         self.draw_office()
         bob = math.sin(pyxel.frame_count * 0.05) * 3
         big_text(W / 2, 34, "QUICK SYNC?", 10, 3)
-        center_text(56, "a meeting-dodging boss fight", 13)
+        center_text(56, "two floors of corporate dodging", 13)
 
         pyxel.blt(W / 2 - 12, 78 + bob, 0, *SPR_MANAGER, 16, 16, 0, scale=2.5)
         # The manager's opening line, cycling
@@ -899,6 +1131,32 @@ class App:
         center_text(160, "Drain the manager's urge to sync.", 13)
         if pyxel.frame_count % 40 < 28:
             center_text(178, "- PRESS ENTER -", 7)
+
+    def draw_l2_intro(self):
+        pyxel.cls(1)
+        self.draw_office()
+        pyxel.dither(0.6)
+        pyxel.rect(0, 40, W, 120, 0)
+        pyxel.dither(1.0)
+
+        big_text(W / 2, 50, "LEVEL 2", 9, 3)
+        center_text(72, "The Kitchen", 7)
+        center_text(84, "sprint planning edition", 13)
+
+        # Manager + PM sprites side by side
+        pyxel.blt(W / 2 - 20, 96, 0, *SPR_MANAGER, 16, 16, 0, scale=2.5)
+        pyxel.blt(W / 2 + 8, 100, 0, *SPR_PM, 16, 16, 0, scale=2.0)
+
+        # Speech bubbles
+        bob = math.sin(pyxel.frame_count * 0.04) * 2
+        pyxel.rect(30, 92 + bob, 56, 9, 7)
+        pyxel.text(33, 94 + bob, "brought backup", 1)
+
+        y = 128
+        center_text(y, "The PM body-blocks your shots.", 10)
+        center_text(y + 9, "Focus fire or dodge around them.", 7)
+        if self.end_timer > 90 and pyxel.frame_count % 40 < 28:
+            center_text(156, "- PRESS ENTER -", 7)
 
     def draw_end(self, title, col, line):
         pyxel.dither(0.75)
