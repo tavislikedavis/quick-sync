@@ -3,6 +3,7 @@
 <p align="center">
   <img src="docs/quick-sync.png" alt="Quick Sync? title screen" width="380">
   <img src="docs/quick-sync2.png" alt="Gameplay: dodging 'circling back' and 'got a sec?' messages from the manager" width="380">
+  <img src="docs/level2.png" alt="Level 2 - The Kitchen: fighting the manager and TPM by the coffee machine" width="380">
 </p>
 
 A retro boss-fight shmup built with [Pyxel](https://github.com/kitao/pyxel) 2.9.9.
@@ -21,7 +22,7 @@ python3 -m venv .venv && ./.venv/bin/pip install pyxel==2.9.9   # first time onl
 |---|---|
 | Arrows / WASD | Move (hold Shift for careful movement) |
 | Z / Space (hold) | Ship code at the manager |
-| X | Do Not Disturb: clears every interruption, stuns the manager (3 per run) |
+| X | Do Not Disturb: clears every interruption, stuns the boss (4 per run) |
 | Enter | Start / restart |
 | Q / Esc | Quit |
 

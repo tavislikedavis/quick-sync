@@ -581,7 +581,7 @@ class ProductManager:
 
     def activate(self):
         self.active = True
-        App.instance.banner("PRODUCT MANAGER JOINED", 9, 60)
+        App.instance.banner("TPM JOINS THE FIGHT", 9, 60)
         App.instance.toast("let me add some context...")
         sfx(3, 1)
 
@@ -767,7 +767,7 @@ class App:
                 "00000000",
             ],
         )
-        # Product Manager: blazer, green scarf, clipboard on right side
+        # Technical Project Manager (TPM): blazer, green scarf, clipboard
         img.set(
             *SPR_PM,
             [
