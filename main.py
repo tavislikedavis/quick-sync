@@ -458,16 +458,16 @@ class Boss:
         aim = self.aim(player.x, player.y)
 
         # Phase 1+: notification badge spreads
-        badge_every = [0, 50, 42, 36, 30][p]
+        badge_every = [0, 100, 90, 78, 68][p]
         if f % badge_every == 0:
-            n = 3 + p
+            n = 1 + p
             spread = 14 + p * 4
             for i in range(n):
                 a = aim - spread + (2 * spread) * i / (n - 1)
                 Badge(self.x, self.y + 8, a, 1.4 + p * 0.12)
 
         # Phase 1+: chat bubbles
-        chat_every = [0, 90, 75, 65, 55][p]
+        chat_every = [0, 170, 150, 130, 110][p]
         if f % chat_every == 0:
             text = SYNC_TEXTS[pyxel.rndi(0, len(SYNC_TEXTS) - 1)]
             a = math.radians(aim + pyxel.rndf(-15, 15))
@@ -475,16 +475,16 @@ class Boss:
             Bubble(self.x, self.y + 12, text, math.cos(a) * spd, math.sin(a) * spd, wobble=0.4)
 
         # Phase 1+: short text pings rained from random spots
-        if f % [0, 60, 55, 48, 40][p] == 25:
+        if f % [0, 120, 110, 100, 85][p] == 25:
             text = PING_TEXTS[pyxel.rndi(0, len(PING_TEXTS) - 1)]
             Bubble(pyxel.rndf(20, W - 20), -6, text, 0, 1.1 + p * 0.1, style="ping")
 
         # Phase 2+: calendar invite walls with a gap
-        if p >= 2 and f % [0, 0, 210, 180, 150][p] == 100:
+        if p >= 2 and f % [0, 0, 380, 340, 300][p] == 100:
             self.invite_wall()
 
         # Phase 3+: the big one, which homes in slowly and expands
-        if p >= 3 and (self.big_chat is None or not self.big_chat.is_alive) and f % 120 == 0:
+        if p >= 3 and (self.big_chat is None or not self.big_chat.is_alive) and f % 300 == 0:
             self.big_chat = Bubble(
                 self.x,
                 self.y + 14,
@@ -499,7 +499,7 @@ class Boss:
             sfx(3, 1)
 
         # Phase 4: rage follow-ups, fast and aimed
-        if p >= 4 and f % 50 == 0:
+        if p >= 4 and f % 100 == 0:
             text = RAGE_TEXTS[pyxel.rndi(0, len(RAGE_TEXTS) - 1)]
             a = math.radians(aim)
             Bubble(self.x, self.y + 12, text, math.cos(a) * 2.1, math.sin(a) * 2.1, style="rage")
@@ -520,7 +520,7 @@ class Boss:
             x += seg_w
 
     def hit(self):
-        self.hp -= 1
+        self.hp -= 2
         self.flash = 3
         App.stats["loc"] += 10
         if pyxel.frame_count % 3 == 0:
